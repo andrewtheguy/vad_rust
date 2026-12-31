@@ -1,18 +1,18 @@
 //! Silero VAD (v6.3, 16 kHz) running on [Burn](https://burn.dev).
 //!
-//! The network itself is not written by hand: `src/model/silero_vad_16k.rs` is
-//! Burn code that `burn-onnx` generated from the 16 kHz ONNX model shipped with
-//! the `silero-vad` 6.3 Python package, and `src/model/silero_vad_16k.bpk`
-//! holds its weights, which are embedded in the binary. Both are checked in,
-//! so building and running need neither the ONNX file nor a conversion step
-//! (`convert/` regenerates them).
+//! The model comes from the 16 kHz ONNX file shipped with the `silero-vad` 6.3
+//! Python package: `src/model/silero_vad_16k.rs` is Burn code that `burn-onnx`
+//! generated from it, and `src/model/silero_vad_16k.bpk` holds its weights,
+//! which are embedded in the binary. Both are checked in, so building and
+//! running need neither the ONNX file nor a conversion step (`convert/`
+//! regenerates them).
 //!
 //! The detector takes its weights from that generated model but does not call
-//! its `forward`: `src/network.rs` runs the same network with each convolution
-//! written as one matrix product, which takes about half the time, and a test
-//! there holds the two forward passes to the same output. This file adds the
-//! streaming state the model leaves to the caller: the LSTM state and the 64
-//! samples of context carried from one window to the next.
+//! its `forward`. `src/network.rs` is a hand-written forward pass for the same
+//! network, with each convolution as one matrix product, which takes about
+//! half the time; a test there holds the two to the same output. This file
+//! adds the streaming state the model leaves to the caller: the LSTM state and
+//! the 64 samples of context carried from one window to the next.
 //!
 //! The `python` feature adds a Python module with the same API (`src/python.rs`),
 //! which maturin builds into a wheel.

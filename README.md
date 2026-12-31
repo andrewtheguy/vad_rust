@@ -3,9 +3,12 @@
 Silero VAD 6.3 (16 kHz) on [Burn](https://burn.dev), with no ONNX Runtime, PyTorch or ONNX file needed to build or
 run it.
 
-The network is not written by hand. `src/model/silero_vad_16k.rs` is Burn code that
-[`burn-onnx`](https://github.com/tracel-ai/burn-onnx) generated from the Silero ONNX model, and
-`src/model/silero_vad_16k.bpk` holds its weights, which are embedded in the binary. Both are checked in.
+The model comes from the Silero ONNX file. `src/model/silero_vad_16k.rs` is Burn code that
+[`burn-onnx`](https://github.com/tracel-ai/burn-onnx) generated from it, and `src/model/silero_vad_16k.bpk` holds
+its weights, which are embedded in the binary. Both are checked in.
+
+The detector uses those weights but not the generated `forward`: `src/network.rs` is a hand-written forward pass
+for the same network, about twice as fast ([Speed](#speed)), and a test holds the two to the same output.
 `src/lib.rs` adds the streaming state the model leaves to the caller: the LSTM state and the 64 samples of context
 carried between windows.
 
