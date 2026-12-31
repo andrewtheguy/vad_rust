@@ -43,7 +43,8 @@ The API is shaped to sit behind a Python binding (PyO3) and replace the model ob
 | 512 samples per window at 16 kHz | `WINDOW_SIZE`, `SAMPLE_RATE` |
 
 - **No generics or lifetimes:** `SileroVad` is a plain struct, and it is `Send + Sync`, as a `#[pyclass]` requires.
-- **No copy of the audio:** `process` takes a slice, which a float32 NumPy array lends directly.
+- **No copy at the boundary:** `process` takes a borrowed slice, so a binding can lend it a float32 NumPy array
+  without copying it first. `process` itself copies the 512 samples into the model's input tensor.
 - **Errors:** `VadError` implements `std::error::Error`, so it maps to a Python exception such as `ValueError`.
 
 This crate holds no binding itself.
@@ -53,6 +54,9 @@ This crate holds no binding itself.
 The model is the 16 kHz one from the [`silero-vad`](https://github.com/snakers4/silero-vad) 6.3 Python package
 (MIT license): its `silero_vad_16k_op15.onnx`, which is the 16 kHz half of `silero_vad.onnx` without the `If` node
 that picks between 8 kHz and 16 kHz. 8 kHz is not supported.
+
+The files under `src/model/` are that model converted to Burn, so they remain under Silero's license; its copyright
+and permission notice is in [`LICENSE-silero-vad`](LICENSE-silero-vad).
 
 To regenerate `src/model/` from an ONNX file, for example after a new Silero release:
 
