@@ -6292,7 +6292,7 @@ dependencies = [
 
 [[package]]
 name = "vad_rust"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "burn",
  "burn-store",
