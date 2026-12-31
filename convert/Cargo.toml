@@ -1,0 +1,12 @@
+# Regenerates src/model/ from a Silero VAD ONNX file. Not part of the vad_rust crate:
+# the crate itself builds from the checked-in output and never needs ONNX.
+[package]
+name = "convert"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+burn-onnx = "0.22.0"
+
+[workspace]

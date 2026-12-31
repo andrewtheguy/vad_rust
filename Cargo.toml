@@ -1,0 +1,19 @@
+[package]
+name = "vad_rust"
+version = "0.0.1"
+edition = "2024"
+description = "Silero VAD on Burn, converted from the ONNX model with burn-onnx"
+exclude = ["convert", ".github"]
+
+[features]
+default = ["flex"]
+# Burn's portable CPU backend. Without it, enable another Burn backend
+# feature in your own crate and pass its device to `SileroVad::new`.
+flex = ["burn/flex"]
+
+[dependencies]
+burn = { version = "0.22.1", default-features = false, features = ["std"] }
+burn-store = { version = "0.22.1", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+hound = "3.5.1"

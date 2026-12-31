@@ -1,0 +1,173 @@
+name: Release vad_rust
+
+on:
+  workflow_dispatch:
+    inputs:
+      mac_runner:
+        description: "Runner for the macOS tests: the self-hosted macvm runner, or GitHub's macos-latest when it is down or for a run from a branch other than main"
+        type: choice
+        options:
+          - macvm
+          - macos-latest
+        default: macvm
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      is_prerelease: ${{ steps.version.outputs.is_prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Determine and validate version
+        id: version
+        run: |
+          # Real TOML parse + semver check, not grep/sed.
+          # Plain python3 (3.11+ for tomllib): uv is for local dev, not the CI runners.
+          VERSION=$(python3 -c '
+          import re, sys, tomllib
+          with open("Cargo.toml", "rb") as f:
+              version = tomllib.load(f)["package"]["version"]
+          if not re.fullmatch(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?", version):
+              sys.exit(f"invalid version in Cargo.toml: {version!r}")
+          print(version)
+          ')
+          TAG="v${VERSION}"
+          echo "Release tag: ${TAG}"
+          IS_PRERELEASE="false"
+          [ "$GITHUB_REF_NAME" = "main" ] || IS_PRERELEASE="true"
+          # The bare version (no leading v) is the .crate file name component.
+          {
+            echo "version=${VERSION}"
+            echo "tag=${TAG}"
+            echo "is_prerelease=${IS_PRERELEASE}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Abort if tag already exists
+        run: |
+          if [ -n "$(git ls-remote --tags origin "refs/tags/${{ steps.version.outputs.tag }}")" ]; then
+            echo "::error::Tag ${{ steps.version.outputs.tag }} already exists on remote. Bump the version in Cargo.toml first."
+            exit 1
+          fi
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # Clean up any leftover draft from a previous failed run with the same
+          # version. A draft release doesn't create the git tag on the remote, so
+          # a stale draft is the only thing that can collide here (real published
+          # tags are caught by the step above).
+          if [ "$(gh release view "${{ steps.version.outputs.tag }}" --json isDraft --jq '.isDraft' 2>/dev/null)" = true ]; then
+            echo "Deleting stale draft release ${{ steps.version.outputs.tag }}"
+            gh release delete "${{ steps.version.outputs.tag }}" --yes
+          fi
+          gh release create "${{ steps.version.outputs.tag }}" \
+            --draft \
+            --target "${{ github.sha }}" \
+            --title "${{ steps.version.outputs.tag }}" \
+            --generate-notes \
+            ${{ steps.version.outputs.is_prerelease == 'true' && '--prerelease' || '' }}
+
+  # The crate is a library, so a release ships no binary: what each platform
+  # has to prove is that the model still gives the reference probabilities
+  # there (tests/reference.rs). The release is published only if all four do.
+  test:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            target-note: linux-x86_64
+          - runner: ubuntu-26.04-arm
+            target-note: linux-arm64
+          # The organization's macvm runner group takes only this file as it is
+          # on main: a prerelease from another branch picks macos-latest.
+          - runner: ${{ inputs.mac_runner }}
+            target-note: macos-arm64
+          - runner: windows-latest
+            target-note: windows-x86_64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
+
+      - name: Restore the cargo target dir (self-hosted runner, restic)
+        # GitHub's cache is unreliable on a self-hosted runner, and GitHub's
+        # runners cannot reach the LAN restic repository: devtools'
+        # claude/github-runners.md, "Build cache".
+        if: runner.environment == 'self-hosted'
+        run: gha-cargo-cache restore release-${{ matrix.target-note }}
+
+      # No step installs a Rust toolchain: GitHub's runners carry stable, and
+      # the self-hosted Macs share one stable that jobs must not change.
+      - name: Test (${{ matrix.target-note }})
+        run: cargo test --release --locked
+
+      - name: Save the cargo target dir (self-hosted runner, restic)
+        if: success() && runner.environment == 'self-hosted'
+        run: gha-cargo-cache save release-${{ matrix.target-note }}
+
+  # The one release asset: the crate as `cargo package` makes it, which also
+  # builds it from the packaged files alone, so a file the crate needs but
+  # does not ship fails here.
+  package:
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting and lints
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Package the crate
+        run: cargo package --locked
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: vad_rust-crate
+          path: target/package/vad_rust-${{ needs.prepare.outputs.version }}.crate
+          if-no-files-found: error
+
+  release:
+    needs: [prepare, test, package]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: List artifacts
+        run: ls -la artifacts/
+
+      - name: Upload artifacts to draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release upload "${{ needs.prepare.outputs.tag }}" \
+            artifacts/*.crate --clobber
+
+      - name: Publish release (remove draft, creates the tag)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release edit "${{ needs.prepare.outputs.tag }}" --draft=false
