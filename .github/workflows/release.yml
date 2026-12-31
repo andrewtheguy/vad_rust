@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       mac_runner:
-        description: "Runner for the macOS tests: the self-hosted macvm runner, or GitHub's macos-latest when it is down or for a run from a branch other than main"
+        description: "Runner for the macOS tests and wheel: the self-hosted macvm runner, or GitHub's macos-latest when it is down or for a run from a branch other than main"
         type: choice
         options:
           - macvm
@@ -77,7 +77,8 @@ jobs:
 
   # The crate is a library, so a release ships no binary: what each platform
   # has to prove is that the model still gives the reference probabilities
-  # there (tests/reference.rs). The release is published only if all four do.
+  # there (tests/reference.rs). The release is published only if all four do,
+  # and the wheels pass their own tests.
   test:
     needs: prepare
     strategy:
@@ -88,8 +89,9 @@ jobs:
             target-note: linux-x86_64
           - runner: ubuntu-26.04-arm
             target-note: linux-arm64
-          # The organization's macvm runner group takes only this file as it is
-          # on main: a prerelease from another branch picks macos-latest.
+          # The organization's macvm runner group takes only this file and
+          # build-wheels.yml as they are on main: a prerelease from another
+          # branch picks macos-latest.
           - runner: ${{ inputs.mac_runner }}
             target-note: macos-arm64
           - runner: windows-latest
@@ -118,7 +120,17 @@ jobs:
         if: success() && runner.environment == 'self-hosted'
         run: gha-cargo-cache save release-${{ matrix.target-note }}
 
-  # The one release asset: the crate as `cargo package` makes it, which also
+  # The Python wheels, one per platform, each tested against
+  # tests/test_python.py on the platform it is for.
+  wheels:
+    needs: prepare
+    uses: ./.github/workflows/build-wheels.yml
+    permissions:
+      contents: read
+    with:
+      mac_runner: ${{ inputs.mac_runner }}
+
+  # The Rust release asset: the crate as `cargo package` makes it, which also
   # builds it from the packaged files alone, so a file the crate needs but
   # does not ship fails here.
   package:
@@ -134,6 +146,8 @@ jobs:
         run: |
           cargo fmt --check
           cargo clippy --all-targets --locked -- -D warnings
+          # The Python module is behind a feature, so the line above skips it.
+          cargo clippy --all-targets --locked --features python -- -D warnings
 
       - name: Package the crate
         run: cargo package --locked
@@ -146,7 +160,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [prepare, test, package]
+    needs: [prepare, test, wheels, package]
     runs-on: ubuntu-latest
     steps:
       - name: Download all artifacts
@@ -164,7 +178,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release upload "${{ needs.prepare.outputs.tag }}" \
-            artifacts/*.crate --clobber
+            artifacts/*.crate artifacts/*.whl --clobber
 
       - name: Publish release (remove draft, creates the tag)
         env:

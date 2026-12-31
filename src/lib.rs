@@ -9,6 +9,9 @@
 //! leaves to the caller: the LSTM state and the 64 samples of context carried
 //! from one window to the next.
 //!
+//! The `python` feature adds a Python module with the same API (`src/python.rs`),
+//! which maturin builds into a wheel.
+//!
 //! ```no_run
 //! use vad_rust::{SileroVad, WINDOW_SIZE};
 //!
@@ -27,6 +30,9 @@ use burn::tensor::{Bytes, DType, Device, Tensor, TensorData};
 #[allow(clippy::all)]
 #[path = "model/silero_vad_16k.rs"]
 pub mod model;
+
+#[cfg(feature = "python")]
+mod python;
 
 /// Weights of [`model::Model`] in Burn's burnpack format.
 static WEIGHTS: &[u8] = include_bytes!("model/silero_vad_16k.bpk");
