@@ -5,9 +5,14 @@
 //! the `silero-vad` 6.3 Python package, and `src/model/silero_vad_16k.bpk`
 //! holds its weights, which are embedded in the binary. Both are checked in,
 //! so building and running need neither the ONNX file nor a conversion step
-//! (`convert/` regenerates them). This file adds the streaming state the model
-//! leaves to the caller: the LSTM state and the 64 samples of context carried
-//! from one window to the next.
+//! (`convert/` regenerates them).
+//!
+//! The detector takes its weights from that generated model but does not call
+//! its `forward`: `src/network.rs` runs the same network with each convolution
+//! written as one matrix product, which takes about half the time, and a test
+//! there holds the two forward passes to the same output. This file adds the
+//! streaming state the model leaves to the caller: the LSTM state and the 64
+//! samples of context carried from one window to the next.
 //!
 //! The `python` feature adds a Python module with the same API (`src/python.rs`),
 //! which maturin builds into a wheel.
@@ -23,7 +28,9 @@
 //! }
 //! ```
 
-use burn::tensor::{Bytes, DType, Device, Tensor, TensorData};
+use burn::tensor::{Bytes, Device};
+
+use network::{INPUT_SIZE, Network, State};
 
 /// The Burn model generated from the ONNX file by `burn-onnx`, checked in as generated.
 #[rustfmt::skip]
@@ -31,6 +38,7 @@ use burn::tensor::{Bytes, DType, Device, Tensor, TensorData};
 #[path = "model/silero_vad_16k.rs"]
 pub mod model;
 
+mod network;
 #[cfg(feature = "python")]
 mod python;
 
@@ -43,8 +51,6 @@ pub const SAMPLE_RATE: usize = 16_000;
 pub const WINDOW_SIZE: usize = 512;
 /// Samples of the previous window that are fed in again ahead of the next one.
 pub const CONTEXT_SIZE: usize = 64;
-
-const STATE_SIZE: usize = 128;
 
 /// An error from [`SileroVad::process`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,9 +77,9 @@ impl std::error::Error for VadError {}
 /// each call returns the probability that the window holds speech. The model is
 /// stateful, so call [`reset`](Self::reset) before starting an unrelated stream.
 pub struct SileroVad {
-    model: model::Model,
+    network: Network,
     device: Device,
-    state: Tensor<3>,
+    state: State,
     context: [f32; CONTEXT_SIZE],
 }
 
@@ -103,17 +109,18 @@ fn default_device() -> Device {
 impl SileroVad {
     /// Loads the model, with its embedded weights, on `device`.
     pub fn new(device: &Device) -> Self {
+        let model = model::Model::from_bytes(Bytes::from_bytes_vec(WEIGHTS.to_vec()), device);
         Self {
-            model: model::Model::from_bytes(Bytes::from_bytes_vec(WEIGHTS.to_vec()), device),
+            network: Network::from_model(&model, device),
             device: device.clone(),
-            state: zero_state(device),
+            state: State::zeros(device),
             context: [0.0; CONTEXT_SIZE],
         }
     }
 
     /// Forgets everything heard so far.
     pub fn reset(&mut self) {
-        self.state = zero_state(&self.device);
+        self.state = State::zeros(&self.device);
         self.context = [0.0; CONTEXT_SIZE];
     }
 
@@ -129,27 +136,15 @@ impl SileroVad {
             });
         }
 
-        let mut samples = Vec::with_capacity(CONTEXT_SIZE + WINDOW_SIZE);
-        samples.extend_from_slice(&self.context);
-        samples.extend_from_slice(window);
+        let mut samples = [0.0f32; INPUT_SIZE];
+        samples[..CONTEXT_SIZE].copy_from_slice(&self.context);
+        samples[CONTEXT_SIZE..].copy_from_slice(window);
         self.context
             .copy_from_slice(&window[WINDOW_SIZE - CONTEXT_SIZE..]);
 
-        let input = Tensor::<2>::from_data(
-            TensorData::new(samples, [1, CONTEXT_SIZE + WINDOW_SIZE]),
-            (&self.device, DType::F32),
-        );
-        let (output, state) = self
-            .model
-            .forward(input, self.state.clone(), SAMPLE_RATE as i64);
+        let (probability, state) = self.network.forward(&samples, &self.state);
         self.state = state;
-
-        let probability = output
-            .into_data()
-            .convert::<f32>()
-            .try_to_vec::<f32>()
-            .expect("model output is f32");
-        Ok(probability[0])
+        Ok(probability)
     }
 
     /// Returns one speech probability per window of `audio`, continuing the current stream.
@@ -173,10 +168,6 @@ impl SileroVad {
         }
         probabilities
     }
-}
-
-fn zero_state(device: &Device) -> Tensor<3> {
-    Tensor::<3>::zeros([2, 1, STATE_SIZE], (device, DType::F32))
 }
 
 #[cfg(all(test, feature = "flex"))]

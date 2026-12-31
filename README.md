@@ -127,16 +127,28 @@ container.
 
 ## Speed
 
-One window takes about 70 µs on an Apple M4 (about 450 times real time), level with the `silero-vad` package's ONNX
-model on onnxruntime, which takes about 67 µs in the same Python loop. No other CPU has been measured.
+One window takes about 36 µs (about 880 times real time), roughly half of what the `silero-vad` package's ONNX model
+takes on onnxruntime. Measured through Python, one window per call and one thread, on the same file:
+
+| Per window | Apple M4 | AMD EPYC 9845 (x86-64 Linux, virtual machine) |
+| --- | --- | --- |
+| `vad_rust` | 35 µs | 38 µs |
+| onnxruntime through the `silero-vad` package | 72 µs | 81 µs |
+| onnxruntime called directly | 68 µs | 67 µs |
 
 ```bash
 cargo run --release --example bench -- tests/data/jfk.wav
 ```
 
-That speed comes from Burn `0.23.0-pre.4`, which `Cargo.toml` pins exactly although it is a prerelease: on Burn
-0.22.1 the same model took about 162 µs per window, nearly all of it in the fixed cost of five small convolution
-calls. Burn's `simd` and `rayon` features and whole-program optimization made no difference, so none is turned on.
+The detector does not call the generated model's `forward`. That code spends most of a window in six `Conv1d`
+calls: the sequences are at most four positions long, so the convolution routine's fixed cost outweighs its
+arithmetic, and it took about 70 µs per window on the M4 and 92 µs on the EPYC. `src/network.rs` runs the same
+network with each convolution written as one matrix product, on weights taken from the generated model, and a test
+there holds the two forward passes to the same output.
+
+Burn's `simd` and `rayon` features, whole-program optimization and building for the machine's own CPU made no
+difference, so none is turned on. Burn is pinned to the prerelease `0.23.0-pre.4`; with the matrix-product forward
+pass that matters less than it did, since the same approach measured about 40 µs on Burn 0.22.1.
 
 ## Model
 
@@ -156,6 +168,9 @@ cargo run --release --manifest-path convert/Cargo.toml -- path/to/silero_vad_16k
 `convert/` is a separate small crate, so `burn-onnx` is not a dependency of `vad_rust`. It is on `burn-onnx` 0.22.0,
 whose output is what is checked in; that code builds and runs unchanged on the Burn prerelease.
 
+After regenerating, check `src/network.rs` against the new model: its layer sizes and tensor names are written out
+by hand. `cargo test` fails if its output no longer matches the generated `forward`.
+
 ## Tests
 
 ```bash
@@ -164,6 +179,8 @@ cargo test --release
 
 `tests/reference.rs` compares every window of `tests/data/jfk.wav` with probabilities from the Python package's ONNX
 model run with onnxruntime (`load_silero_vad(onnx=True)`); they agree to within 2e-6.
+A test in `src/network.rs` runs the detector's forward pass and the generated model's side by side over the same
+file.
 
 ```bash
 uv run pytest
