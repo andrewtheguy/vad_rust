@@ -72,10 +72,26 @@ pub struct SileroVad {
 }
 
 impl Default for SileroVad {
-    /// Loads the model on the default device of the enabled Burn backend.
+    /// Loads the model on Burn's CPU backend, `flex`.
+    ///
+    /// The device is named outright instead of taken from [`Device::default`],
+    /// which prefers any GPU backend enabled anywhere in the build and obeys
+    /// the `BURN_DEVICE` environment variable. Without this crate's `flex`
+    /// feature there is no CPU backend to name, and it falls back to
+    /// [`Device::default`]; use [`SileroVad::new`] to choose a device.
     fn default() -> Self {
-        Self::new(&Device::default())
+        Self::new(&default_device())
     }
+}
+
+#[cfg(feature = "flex")]
+fn default_device() -> Device {
+    Device::flex()
+}
+
+#[cfg(not(feature = "flex"))]
+fn default_device() -> Device {
+    Device::default()
 }
 
 impl SileroVad {
@@ -155,4 +171,16 @@ impl SileroVad {
 
 fn zero_state(device: &Device) -> Tensor<3> {
     Tensor::<3>::zeros([2, 1, STATE_SIZE], (device, DType::F32))
+}
+
+#[cfg(all(test, feature = "flex"))]
+mod tests {
+    use super::*;
+
+    /// `Device::default()` would pick a GPU backend that another crate of the
+    /// build enabled; the detector must stay on the CPU one.
+    #[test]
+    fn default_runs_on_the_flex_device() {
+        assert_eq!(SileroVad::default().device, Device::flex());
+    }
 }

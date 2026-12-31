@@ -23,8 +23,9 @@ for window in audio.chunks_exact(WINDOW_SIZE) {   // 512 samples = 32 ms
 - **Input:** 16 kHz mono `f32` samples in -1.0 to 1.0, in windows of exactly 512 samples.
 - **`process_audio`:** takes a whole buffer and zero-pads the last window.
 - **`reset`:** call it before an unrelated stream; the model is stateful.
-- **Backend:** Burn's CPU backend `flex` by default. For another one, turn off default features, enable that
-  backend's feature on `burn` in your crate, and pass its device to `SileroVad::new`.
+- **Backend:** `SileroVad::default()` runs on Burn's CPU backend `flex`, whatever other Burn backends the build
+  enables. For another one, enable that backend's feature on `burn` in your crate and pass its device to
+  `SileroVad::new`; turn off this crate's default features to leave `flex` out.
 
 Print the probability of every window of a WAV file:
 
