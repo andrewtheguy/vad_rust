@@ -73,10 +73,13 @@ wheels for Python 3.9 and later:
 
 | Platform | Wheel file |
 | --- | --- |
-| Linux x86-64 (glibc 2.28 or newer) | `vad_rust-VERSION-cp39-abi3-manylinux_2_28_x86_64.whl` |
-| Linux arm64 (glibc 2.28 or newer) | `vad_rust-VERSION-cp39-abi3-manylinux_2_28_aarch64.whl` |
+| Linux x86-64 (glibc 2.34 or newer) | `vad_rust-VERSION-cp39-abi3-manylinux_2_34_x86_64.whl` |
+| Linux arm64 (glibc 2.34 or newer) | `vad_rust-VERSION-cp39-abi3-manylinux_2_34_aarch64.whl` |
 | macOS arm64 (11.0 or newer) | `vad_rust-VERSION-cp39-abi3-macosx_11_0_arm64.whl` |
 | Windows x86-64 | `vad_rust-VERSION-cp39-abi3-win_amd64.whl` |
+
+The Linux wheels need glibc 2.34 (Debian 12, Ubuntu 22.04, RHEL 9, or newer), because the Burn prerelease calls
+`gettid`, which older glibc versions lack.
 
 Install one by its URL, which names this repository and nothing else:
 
@@ -119,7 +122,7 @@ wheel:
 uvx maturin build --release --out dist
 ```
 
-The release wheels for Linux are built by `scripts/build-linux-wheel.sh` inside a `quay.io/pypa/manylinux_2_28_*`
+The release wheels for Linux are built by `scripts/build-linux-wheel.sh` inside a `quay.io/pypa/manylinux_2_34_*`
 container.
 
 ## Speed
