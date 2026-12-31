@@ -68,16 +68,27 @@ It stands in for the model object of the `silero-vad` package:
 ### Install
 
 The wheels are attached to the [releases](https://github.com/andrewtheguy/vad_rust/releases), and installers take
-them straight from a release's assets page; there is no separate package index. They are `abi3` wheels for Python 3.9
-and later: Linux x86-64 and arm64 (`manylinux_2_28`, glibc 2.28 or newer), macOS arm64 (11.0 or newer) and Windows
-x86-64.
+them straight from a release; there is no separate package index, and `vad_rust` is not on PyPI. They are `abi3`
+wheels for Python 3.9 and later:
+
+| Platform | Wheel file |
+| --- | --- |
+| Linux x86-64 (glibc 2.28 or newer) | `vad_rust-VERSION-cp39-abi3-manylinux_2_28_x86_64.whl` |
+| Linux arm64 (glibc 2.28 or newer) | `vad_rust-VERSION-cp39-abi3-manylinux_2_28_aarch64.whl` |
+| macOS arm64 (11.0 or newer) | `vad_rust-VERSION-cp39-abi3-macosx_11_0_arm64.whl` |
+| Windows x86-64 | `vad_rust-VERSION-cp39-abi3-win_amd64.whl` |
+
+Install one by its URL, which names this repository and nothing else:
 
 ```bash
-uv pip install --find-links https://github.com/andrewtheguy/vad_rust/releases/expanded_assets/vVERSION vad_rust==VERSION
+uv pip install https://github.com/andrewtheguy/vad_rust/releases/download/vVERSION/vad_rust-VERSION-cp39-abi3-macosx_11_0_arm64.whl
 ```
 
-`pip install` takes the same `--find-links`. In a uv project, the release's assets page is a flat index that only
-`vad_rust` comes from:
+Do not install it by name with `--find-links` or `--extra-index-url`: those still ask PyPI for `vad-rust`, a name
+this project does not hold there.
+
+In a uv project, the release's assets page is a flat index that only `vad_rust` comes from, and the only place
+`vad_rust` comes from, on every platform:
 
 ```toml
 [project]
