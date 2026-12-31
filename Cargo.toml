@@ -1,6 +1,6 @@
 [package]
 name = "vad_rust"
-version = "0.0.3"
+version = "0.0.4"
 edition = "2024"
 description = "Silero VAD on Burn, converted from the ONNX model with burn-onnx"
 exclude = ["convert", ".github", "scripts", "uv.lock"]
@@ -15,9 +15,9 @@ flex = ["burn/flex"]
 python = ["flex", "dep:pyo3", "dep:numpy"]
 
 [dependencies]
-# An exact prerelease on purpose: its CPU backend runs this model's small
-# convolutions more than twice as fast as 0.22.1 (README, "Speed"). Move to
-# 0.23 itself once it is released.
+# An exact prerelease on purpose: src/network.rs reads the generated model's
+# weights through this version's burn-store API, and its CPU backend is the
+# faster one (README, "Speed"). Move to 0.23 itself once it is released.
 burn = { version = "=0.23.0-pre.4", default-features = false, features = ["std"] }
 burn-store = { version = "=0.23.0-pre.4", default-features = false, features = ["std"] }
 pyo3 = { version = "0.30.1", optional = true, features = ["abi3-py39"] }
