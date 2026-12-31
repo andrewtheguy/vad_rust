@@ -185,14 +185,3 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: gh release edit "${{ needs.prepare.outputs.tag }}" --draft=false
-
-  # The package index lists the wheels of every published release. A
-  # prerelease from another branch stays out of it until main is released.
-  deploy-pages:
-    if: github.ref_name == 'main'
-    needs: release
-    uses: ./.github/workflows/deploy-pages.yml
-    permissions:
-      contents: read
-      pages: write
-      id-token: write

@@ -67,15 +67,17 @@ It stands in for the model object of the `silero-vad` package:
 
 ### Install
 
-The wheels are attached to the [releases](https://github.com/andrewtheguy/vad_rust/releases) and listed in a package
-index on GitHub Pages. They are `abi3` wheels for Python 3.9 and later: Linux x86-64 and arm64 (`manylinux_2_28`,
-glibc 2.28 or newer), macOS arm64 (11.0 or newer) and Windows x86-64.
+The wheels are attached to the [releases](https://github.com/andrewtheguy/vad_rust/releases), and installers take
+them straight from a release's assets page; there is no separate package index. They are `abi3` wheels for Python 3.9
+and later: Linux x86-64 and arm64 (`manylinux_2_28`, glibc 2.28 or newer), macOS arm64 (11.0 or newer) and Windows
+x86-64.
 
 ```bash
-uv pip install --extra-index-url https://andrewtheguy.github.io/vad_rust/simple/ vad_rust==VERSION
+uv pip install --find-links https://github.com/andrewtheguy/vad_rust/releases/expanded_assets/vVERSION vad_rust==VERSION
 ```
 
-In a uv project:
+`pip install` takes the same `--find-links`. In a uv project, the release's assets page is a flat index that only
+`vad_rust` comes from:
 
 ```toml
 [project]
@@ -83,12 +85,15 @@ dependencies = ["vad_rust==VERSION"]
 
 [[tool.uv.index]]
 name = "vad-rust"
-url = "https://andrewtheguy.github.io/vad_rust/simple/"
+url = "https://github.com/andrewtheguy/vad_rust/releases/expanded_assets/vVERSION"
+format = "flat"
 explicit = true
 
 [tool.uv.sources]
 vad-rust = { index = "vad-rust" }
 ```
+
+The version is in two places there, the dependency and the URL: change both to upgrade.
 
 ### Build from source
 
@@ -150,9 +155,6 @@ so bump the version first; the wheels take their version from `Cargo.toml` too. 
 
 Only after all of that passes does it publish the release, with the `.crate` file and the four wheels attached. A run
 from any branch but `main` makes a prerelease.
-
-A release from `main` then rebuilds the package index (`deploy-pages.yml`), which lists the wheels of every published
-release. It needs GitHub Pages turned on for the repository, with GitHub Actions as its source.
 
 `build-wheels.yml` also runs on pull requests that change the Python side, and by hand, to check the wheels without
 releasing.
