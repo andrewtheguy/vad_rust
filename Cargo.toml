@@ -7,8 +7,9 @@ exclude = ["convert", ".github"]
 
 [features]
 default = ["flex"]
-# Burn's portable CPU backend. Without it, enable another Burn backend
-# feature in your own crate and pass its device to `SileroVad::new`.
+# Burn's portable CPU backend, which `SileroVad::default()` runs on. Without
+# it, enable another Burn backend feature in your own crate and pass its
+# device to `SileroVad::new`.
 flex = ["burn/flex"]
 
 [dependencies]
