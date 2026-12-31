@@ -116,3 +116,27 @@ def test_detectors_run_in_parallel_threads(audio):
         thread.join()
     for result in results:
         assert np.array_equal(result, expected)
+
+
+def test_calls_on_one_detector_do_not_interleave(audio):
+    # Long enough for several internal steps of process_audio: a second call
+    # must wait for the whole first one, not slip in between two steps.
+    long = np.tile(audio, 10)
+    alone = SileroVad()
+    in_order = [alone.process_audio(long), alone.process_audio(long)]
+
+    shared = SileroVad()
+    results = [None] * 2
+
+    def run(index):
+        results[index] = shared.process_audio(long)
+
+    threads = [threading.Thread(target=run, args=(index,)) for index in range(len(results))]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    if not np.array_equal(results[0], in_order[0]):
+        results.reverse()
+    assert np.array_equal(results[0], in_order[0])
+    assert np.array_equal(results[1], in_order[1])

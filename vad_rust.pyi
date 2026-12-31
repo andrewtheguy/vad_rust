@@ -33,7 +33,8 @@ class SileroVad:
     def process_audio(self, audio: npt.NDArray[np.float32]) -> npt.NDArray[np.float32]:
         """One probability per window of `audio`, continuing the stream.
 
-        A last window shorter than `WINDOW_SIZE` is padded with zeros.
+        A last window shorter than `WINDOW_SIZE` is padded with zeros. The
+        array is copied first, so writing to it during the call changes nothing.
         """
 
     def reset(self) -> None:
