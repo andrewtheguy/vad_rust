@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the Linux wheel into dist/. Run it from the repo root inside a
-# quay.io/pypa/manylinux_2_28_{x86_64,aarch64} container, so the wheel needs
-# only glibc 2.28 (built on the runner itself, it would need the runner's glibc).
+# quay.io/pypa/manylinux_2_34_{x86_64,aarch64} container, so the wheel needs
+# only glibc 2.34 (built on the runner itself, it would need the runner's glibc).
 #
 #   scripts/build-linux-wheel.sh
 #
@@ -16,4 +16,4 @@ fi
 export PATH="$HOME/.cargo/bin:${python%/*}:$PATH"
 "$python" -m pip install --quiet "maturin>=1.9.4,<2.0"
 
-maturin build --release --locked --compatibility manylinux_2_28 --interpreter "$python" --out dist
+maturin build --release --locked --compatibility manylinux_2_34 --interpreter "$python" --out dist

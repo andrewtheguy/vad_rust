@@ -46,9 +46,11 @@ jobs:
             runner: ubuntu-26.04-arm
 
     runs-on: ${{ matrix.runner }}
-    # Building in the manylinux_2_28 image keeps the wheel at glibc 2.28;
-    # built on the runner, it would need the runner's (newer) glibc.
-    container: quay.io/pypa/manylinux_2_28_${{ matrix.arch }}
+    # Building in the manylinux_2_34 image keeps the wheel at glibc 2.34;
+    # built on the runner, it would need the runner's (newer) glibc. Not the
+    # older manylinux_2_28: Burn 0.23 calls gettid, which glibc has from 2.30,
+    # and a wheel built there fails to import.
+    container: quay.io/pypa/manylinux_2_34_${{ matrix.arch }}
 
     steps:
       - uses: actions/checkout@v7
