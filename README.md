@@ -122,6 +122,19 @@ uvx maturin build --release --out dist
 The release wheels for Linux are built by `scripts/build-linux-wheel.sh` inside a `quay.io/pypa/manylinux_2_28_*`
 container.
 
+## Speed
+
+One window takes about 70 µs on an Apple M4 (about 450 times real time), level with the `silero-vad` package's ONNX
+model on onnxruntime, which takes about 67 µs in the same Python loop. No other CPU has been measured.
+
+```bash
+cargo run --release --example bench -- tests/data/jfk.wav
+```
+
+That speed comes from Burn `0.23.0-pre.4`, which `Cargo.toml` pins exactly although it is a prerelease: on Burn
+0.22.1 the same model took about 162 µs per window, nearly all of it in the fixed cost of five small convolution
+calls. Burn's `simd` and `rayon` features and whole-program optimization made no difference, so none is turned on.
+
 ## Model
 
 The model is the 16 kHz one from the [`silero-vad`](https://github.com/snakers4/silero-vad) 6.3 Python package
@@ -137,7 +150,8 @@ To regenerate `src/model/` from an ONNX file, for example after a new Silero rel
 cargo run --release --manifest-path convert/Cargo.toml -- path/to/silero_vad_16k_op15.onnx
 ```
 
-`convert/` is a separate small crate, so `burn-onnx` is not a dependency of `vad_rust`.
+`convert/` is a separate small crate, so `burn-onnx` is not a dependency of `vad_rust`. It is on `burn-onnx` 0.22.0,
+whose output is what is checked in; that code builds and runs unchanged on the Burn prerelease.
 
 ## Tests
 
