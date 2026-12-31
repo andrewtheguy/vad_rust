@@ -1,5 +1,11 @@
 /target
 /convert/target
 
+# Python: wheels from `maturin build`, the uv environment, bytecode
+/dist
+.venv/
+__pycache__/
+.pytest_cache/
+
 # Local only: private notes
 CLAUDE.local.md

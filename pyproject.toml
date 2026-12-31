@@ -1,0 +1,36 @@
+[build-system]
+requires = ["maturin>=1.9.4,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "vad_rust"
+# The version is Cargo.toml's: maturin reads it from there.
+dynamic = ["version"]
+description = "Silero VAD on Burn: speech probabilities with no ONNX Runtime or PyTorch"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = ["numpy>=1.26"]
+# The wheel embeds the Silero model, which is under this license.
+license-files = ["LICENSE-silero-vad"]
+
+[tool.maturin]
+features = ["python"]
+bindings = "pyo3"
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+# `uv run pytest` builds the module into .venv first; these make uv build it
+# again when the Rust side changes.
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "Cargo.lock" },
+    { file = "src/**/*.rs" },
+    { file = "src/model/*.bpk" },
+    { file = "vad_rust.pyi" },
+]

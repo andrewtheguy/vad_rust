@@ -33,22 +33,78 @@ Print the probability of every window of a WAV file:
 cargo run --release --example probs -- tests/data/jfk.wav
 ```
 
-## From Python
+## Python
 
-The API is shaped to sit behind a Python binding (PyO3) and replace the model object of the `silero-vad` package:
+The same detector is a Python module, `vad_rust`, built with [PyO3](https://pyo3.rs) the way
+[qwencandle](https://github.com/andrewtheguy/qwencandle) is: `src/python.rs` behind the `python` feature,
+[maturin](https://www.maturin.rs) and `pyproject.toml` to build the wheel, and `vad_rust.pyi` for the types.
 
-| `silero-vad` (Python) | `vad_rust` |
+```python
+import numpy as np
+from vad_rust import SileroVad, WINDOW_SIZE
+
+vad = SileroVad()
+probability = vad.process(window)        # one 512-sample float32 array -> float
+probabilities = vad.process_audio(audio) # a whole array -> float32 array, one value per window
+vad.reset()                              # before an unrelated stream
+```
+
+- **Input:** one-dimensional, contiguous float32 NumPy arrays of 16 kHz mono audio in -1.0 to 1.0. Another dtype or
+  shape is a `TypeError`; a window that is not 512 samples is a `ValueError`.
+- **Threads:** the methods release the GIL while the model runs, so detectors in separate threads run in parallel.
+  Calls on one detector run one at a time.
+- **Ctrl-C:** `process_audio` checks for it about every 16 s of audio.
+- **Runs on the CPU**, with the model embedded in the wheel: nothing to download, and no ONNX Runtime or PyTorch.
+
+It stands in for the model object of the `silero-vad` package:
+
+| `silero-vad` | `vad_rust` |
 | --- | --- |
-| `model(window, 16000).item()` | `process(&[f32]) -> Result<f32, VadError>` |
-| `model.reset_states()` | `reset()` |
+| `load_silero_vad(onnx=True)` | `SileroVad()` |
+| `model(torch.from_numpy(window), 16000).item()` | `vad.process(window)` |
+| `model.reset_states()` | `vad.reset()` |
 | 512 samples per window at 16 kHz | `WINDOW_SIZE`, `SAMPLE_RATE` |
 
-- **No generics or lifetimes:** `SileroVad` is a plain struct, and it is `Send + Sync`, as a `#[pyclass]` requires.
-- **No copy at the boundary:** `process` takes a borrowed slice, so a binding can lend it a float32 NumPy array
-  without copying it first. `process` itself copies the 512 samples into the model's input tensor.
-- **Errors:** `VadError` implements `std::error::Error`, so it maps to a Python exception such as `ValueError`.
+### Install
 
-This crate holds no binding itself.
+The wheels are attached to the [releases](https://github.com/andrewtheguy/vad_rust/releases) and listed in a package
+index on GitHub Pages. They are `abi3` wheels for Python 3.9 and later: Linux x86-64 and arm64 (`manylinux_2_28`,
+glibc 2.28 or newer), macOS arm64 (11.0 or newer) and Windows x86-64.
+
+```bash
+uv pip install --extra-index-url https://andrewtheguy.github.io/vad_rust/simple/ vad_rust==VERSION
+```
+
+In a uv project:
+
+```toml
+[project]
+dependencies = ["vad_rust==VERSION"]
+
+[[tool.uv.index]]
+name = "vad-rust"
+url = "https://andrewtheguy.github.io/vad_rust/simple/"
+explicit = true
+
+[tool.uv.sources]
+vad-rust = { index = "vad-rust" }
+```
+
+### Build from source
+
+```bash
+uv run pytest
+```
+
+builds the module into `.venv` and runs `tests/test_python.py`; it builds again when the Rust side changes. For a
+wheel:
+
+```bash
+uvx maturin build --release --out dist
+```
+
+The release wheels for Linux are built by `scripts/build-linux-wheel.sh` inside a `quay.io/pypa/manylinux_2_28_*`
+container.
 
 ## Model
 
@@ -76,13 +132,31 @@ cargo test --release
 `tests/reference.rs` compares every window of `tests/data/jfk.wav` with probabilities from the Python package's ONNX
 model run with onnxruntime (`load_silero_vad(onnx=True)`); they agree to within 2e-6.
 
+```bash
+uv run pytest
+```
+
+`tests/test_python.py` checks the Python module against the same reference, along with its errors, `reset` and
+threads.
+
 ## Releases
 
 `.github/workflows/release.yml` is started by hand. It tags `v<version in Cargo.toml>` and refuses a tag that exists,
-so bump the version first. It opens a draft release, runs the tests on Linux x86-64, Linux arm64, macOS arm64 and
-Windows x86-64, packages the crate, and publishes the release, with the `.crate` file attached, only after all of
-them pass. A run from any branch but `main` makes a prerelease.
+so bump the version first; the wheels take their version from `Cargo.toml` too. It opens a draft release and then:
 
-The macOS tests run on the organization's self-hosted `macvm` runner, whose runner group admits only this workflow as
-it is on `main`. The workflow's `mac_runner` choice takes GitHub's `macos-latest` instead, for when that runner is
-down and for a prerelease from another branch, which the group never serves.
+- runs the Rust tests on Linux x86-64, Linux arm64, macOS arm64 and Windows x86-64;
+- builds a wheel on each of the four (`build-wheels.yml`) and runs `tests/test_python.py` against it;
+- packages the crate.
+
+Only after all of that passes does it publish the release, with the `.crate` file and the four wheels attached. A run
+from any branch but `main` makes a prerelease.
+
+A release from `main` then rebuilds the package index (`deploy-pages.yml`), which lists the wheels of every published
+release. It needs GitHub Pages turned on for the repository, with GitHub Actions as its source.
+
+`build-wheels.yml` also runs on pull requests that change the Python side, and by hand, to check the wheels without
+releasing.
+
+The macOS tests and wheel run on the organization's self-hosted `macvm` runner, whose runner group admits only
+`release.yml` and `build-wheels.yml` as they are on `main`. The `mac_runner` choice takes GitHub's `macos-latest`
+instead, for when that runner is down and for a prerelease from another branch, which the group never serves.
