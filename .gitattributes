@@ -1,0 +1,3 @@
+# Compared byte for byte or embedded in the binary: never convert line endings.
+*.bpk binary
+*.wav binary

@@ -1,2 +1,5 @@
 /target
 /convert/target
+
+# Local only: private notes
+CLAUDE.local.md

@@ -74,3 +74,14 @@ cargo test --release
 
 `tests/reference.rs` compares every window of `tests/data/jfk.wav` with probabilities from the Python package's ONNX
 model run with onnxruntime (`load_silero_vad(onnx=True)`); they agree to within 2e-6.
+
+## Releases
+
+`.github/workflows/release.yml` is started by hand. It tags `v<version in Cargo.toml>` and refuses a tag that exists,
+so bump the version first. It opens a draft release, runs the tests on Linux x86-64, Linux arm64, macOS arm64 and
+Windows x86-64, packages the crate, and publishes the release, with the `.crate` file attached, only after all of
+them pass. A run from any branch but `main` makes a prerelease.
+
+The macOS tests run on the organization's self-hosted `macvm` runner, whose runner group admits only this workflow as
+it is on `main`. The workflow's `mac_runner` choice takes GitHub's `macos-latest` instead, for when that runner is
+down and for a prerelease from another branch, which the group never serves.

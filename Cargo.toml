@@ -3,7 +3,7 @@ name = "vad_rust"
 version = "0.0.1"
 edition = "2024"
 description = "Silero VAD on Burn, converted from the ONNX model with burn-onnx"
-exclude = ["convert"]
+exclude = ["convert", ".github"]
 
 [features]
 default = ["flex"]
